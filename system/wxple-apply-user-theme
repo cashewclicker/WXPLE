@@ -1,0 +1,184 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Stage XPlasma Plus assets, fonts, ksplash, avatars, power defaults, and first-login applicator for a user."""
+
+import json
+import os
+import pwd
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+PAYLOAD = Path("/opt/wxple/xplasma-plus/payload")
+STATE_NAME = "kde-xp-suite"
+
+
+def copy_tree(src: Path, dst: Path) -> None:
+    if not src.exists():
+        return
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    if src.is_dir():
+        shutil.copytree(src, dst, symlinks=True, dirs_exist_ok=True)
+    else:
+        shutil.copy2(src, dst)
+
+
+def write_ini_kv(path: Path, section: str, entries: dict[str, str]) -> None:
+    import configparser
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    cfg = configparser.RawConfigParser(strict=False, delimiters=("=",))
+    cfg.optionxform = str
+    if path.exists():
+        cfg.read(path)
+    if not cfg.has_section(section):
+        cfg.add_section(section)
+    for k, v in entries.items():
+        cfg.set(section, k, v)
+    with path.open("w") as fh:
+        cfg.write(fh, space_around_delimiters=False)
+
+
+def apply_for_user(username: str) -> None:
+    pw = pwd.getpwnam(username)
+    home = Path(pw.pw_dir)
+    uid, gid = pw.pw_uid, pw.pw_gid
+
+    # 1. XPlasma core assets & wallpapers
+    xplasma_dir = home / ".local/share/xplasma"
+    copy_tree(PAYLOAD / "assets/xplasma", xplasma_dir)
+    if (PAYLOAD / "assets/hires-wallpapers/Bliss.jpg").is_file():
+        copy_tree(PAYLOAD / "assets/hires-wallpapers", xplasma_dir / "assets/wallpapers")
+
+    presets_dir = xplasma_dir / "assets/themes/XP Presets"
+    presets_dir.mkdir(parents=True, exist_ok=True)
+    themes = {
+        "Luna Blue": ("Luna/luna.msstyles", "NormalColor"),
+        "Luna Silver": ("Luna/luna.msstyles", "Metallic"),
+        "Luna Olive Green": ("Luna/luna.msstyles", "HomeStead"),
+        "Royale": ("Royale/Royale.msstyles", "NormalColor"),
+        "Royale Noir": ("Royale Noir/Royale Noir.msstyles", "Metallic"),
+        "Zune": ("Zune/Zune.msstyles", "NormalColor"),
+        "Embedded": ("Embedded/Embedded.msstyles", "NormalColor"),
+    }
+    bliss = xplasma_dir / "assets/wallpapers/Bliss.jpg"
+    for name, (style, color) in themes.items():
+        (presets_dir / f"{name}.theme").write_text(
+            f"[Theme]\nDisplayName={name}\n\n"
+            f"[VisualStyles]\nPath={xplasma_dir / 'assets/themes' / style}\nColorStyle={color}\nSize=NormalSize\n\n"
+            f"[Control Panel\\Desktop]\nWallpaper={bliss}\nWallpaperStyle=2\nTileWallpaper=0\n"
+        )
+
+    state_file = xplasma_dir / "state.json"
+    state_data = {
+        "media": str(xplasma_dir / "extracted"),
+        "settings": {
+            "darkMode": False,
+        },
+    }
+    state_file.write_text(json.dumps(state_data, indent=2) + "\n")
+
+    # 2. Fonts (Tahoma OS + XP fonts)
+    fonts_dir = home / ".local/share/fonts/xp"
+    copy_tree(PAYLOAD / "assets/fonts", fonts_dir)
+    tahoma_gen = Path("/opt/wxple/xplasma-plus/tahoma_os.py")
+    if tahoma_gen.is_file():
+        sys.path.insert(0, str(tahoma_gen.parent))
+        try:
+            import tahoma_os
+            tahoma_os.generate(fonts_dir, fonts_dir / "tahoma-os")
+        except Exception:
+            pass
+    font_conf = home / ".config/fontconfig/conf.d/99-xp-fonts.conf"
+    font_conf.parent.mkdir(parents=True, exist_ok=True)
+    font_conf.write_text(
+        '<?xml version="1.0"?><fontconfig><!-- WXPLE interface fonts --></fontconfig>\n'
+    )
+
+    # 3. Welcome KSplash & XP user avatars
+    copy_tree(PAYLOAD / "templates/welcome-splash", home / ".local/share/plasma/look-and-feel/local.xp.welcome.desktop")
+    write_ini_kv(home / ".config/ksplashrc", "KSplash", {"Theme": "local.xp.welcome.desktop", "Engine": "KSplashQML"})
+    copy_tree(PAYLOAD / "assets/user-pictures", home / ".local/share/plasma/avatars/windows-xp")
+
+    # 4. Stage kde-xp-suite tools/templates for first-login finalization
+    suite_state = home / ".local/share" / STATE_NAME
+    copy_tree(PAYLOAD / "templates", suite_state / "templates")
+    copy_tree(PAYLOAD / "tools", suite_state / "runtime/tools")
+    if (PAYLOAD / "tools/cursor-sync.py").is_file():
+        copy_tree(PAYLOAD / "tools/cursor-sync.py", xplasma_dir / "cursor-sync.py")
+    (suite_state / "behavior-backup").mkdir(parents=True, exist_ok=True)
+
+    # 5. Desktop shortcuts (My Computer, My Documents, My Network Places, Recycle Bin, Internet Explorer)
+    icons_dir = home / ".local/share/icons/xp-desktop-shortcuts"
+    copy_tree(PAYLOAD / "assets/desktop-icons", icons_dir)
+    desktop_dir = home / "Desktop"
+    docs_dir = home / "Documents"
+    desktop_dir.mkdir(parents=True, exist_ok=True)
+    docs_dir.mkdir(parents=True, exist_ok=True)
+    links = {
+        "My Computer": ("computer.png", "file:///"),
+        "My Documents": ("documents.png", docs_dir.as_uri()),
+        "My Network Places": ("network.png", "remote:/"),
+        "Recycle Bin": ("trash-full.png", "trash:/"),
+    }
+    for name, (icon_name, url) in links.items():
+        p = desktop_dir / f"{name}.desktop"
+        txt = f"[Desktop Entry]\nType=Link\nName={name}\nIcon={icons_dir / icon_name}\nURL={url}\n"
+        if name == "Recycle Bin":
+            txt += f"EmptyIcon={icons_dir / 'trash-empty.png'}\n"
+        p.write_text(txt)
+        p.chmod(0o755)
+    ie = desktop_dir / "Internet Explorer.desktop"
+    ie.write_text(
+        f"[Desktop Entry]\nType=Application\nName=Internet Explorer\nComment=Browse the World Wide Web\nIcon={icons_dir / 'browser.png'}\nExec=/usr/local/bin/internet-explorer %U\nTerminal=false\nStartupNotify=true\nStartupWMClass=firefox-esr\n"
+    )
+    ie.chmod(0o755)
+
+    # Set system-wide Internet Explorer (renamed XPlasma Firefox ESR) as user's default browser
+    web_types = [
+        "text/html",
+        "application/xhtml+xml",
+        "x-scheme-handler/http",
+        "x-scheme-handler/https",
+    ]
+    write_ini_kv(home / ".config/mimeapps.list", "Default Applications", {t: "internet-explorer.desktop;" for t in web_types})
+    write_ini_kv(home / ".config/kdeglobals", "General", {"BrowserApplication": "internet-explorer.desktop"})
+
+    # 6. Sleep, XPlasma widget style, & lock defaults
+    write_ini_kv(home / ".config/kscreenlockerrc", "Daemon", {"Autolock": "false", "LockOnResume": "false"})
+    luna_msstyles = xplasma_dir / "assets/themes/Luna/luna.msstyles"
+    if luna_msstyles.is_file():
+        write_ini_kv(home / ".config/xplasmarc", "Theme", {"Path": str(luna_msstyles), "Variant": "NormalColor", "Source": str(luna_msstyles)})
+        write_ini_kv(home / ".config/xplasmarc", "Text", {"Kerning": "false"})
+        write_ini_kv(home / ".config/kdeglobals", "KDE", {"widgetStyle": "XPlasma"})
+        write_ini_kv(home / ".config/kcminputrc", "Mouse", {"cursorTheme": "xp-windows-default", "cursorSize": "32"})
+
+    # 7. First-login Plasma configuration autostart (runs once inside live Plasma session)
+    autostart = home / ".config/autostart"
+    autostart.mkdir(parents=True, exist_ok=True)
+    (autostart / "wxple-first-login.desktop").write_text(
+        "[Desktop Entry]\n"
+        "Type=Application\n"
+        "Name=WXPLE First Login Theme Setup\n"
+        "Exec=/usr/local/bin/wxple-first-login\n"
+        "Terminal=false\n"
+        "NoDisplay=true\n"
+        "OnlyShowIn=KDE;\n"
+        "X-KDE-autostart-phase=2\n"
+    )
+
+    # Ensure ownership belongs strictly to the target user
+    subprocess.run(["chown", "-R", f"{uid}:{gid}", str(home)], check=True)
+
+
+def main() -> int:
+    if len(sys.argv) != 2:
+        print("Usage: wxple-apply-user-theme <username>", file=sys.stderr)
+        return 2
+    apply_for_user(sys.argv[1])
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

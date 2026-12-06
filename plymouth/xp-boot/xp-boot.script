@@ -1,0 +1,230 @@
+Window.SetBackgroundTopColor(0, 0, 0);
+Window.SetBackgroundBottomColor(0, 0, 0);
+
+raw_boot = Image("boot.png");
+raw_segment = Image("segment.png");
+raw_w = raw_boot.GetWidth();
+raw_h = raw_boot.GetHeight();
+if (raw_w == NULL || raw_w <= 0) raw_w = 640;
+if (raw_h == NULL || raw_h <= 0) raw_h = 480;
+
+displays = [];
+display_count = 0;
+layout_sig = "";
+phase = 0;
+prompting = 0;
+
+message_sprite = Sprite();
+message_sprite.SetZ(20);
+input_sprite = Sprite();
+input_sprite.SetZ(21);
+
+fun num_or(v, fallback) {
+    if (v == NULL) return fallback;
+    return v;
+}
+
+fun build_display(wx, wy, ww, wh) {
+    scale = ww / raw_w;
+    if (wh / raw_h < scale) scale = wh / raw_h;
+
+    target_w = Math.Int(raw_w * scale);
+    target_h = Math.Int(raw_h * scale);
+    if (target_w < 1) target_w = 1;
+    if (target_h < 1) target_h = 1;
+    if (target_w > ww) target_w = ww;
+    if (target_h > wh) target_h = wh;
+
+    canvas = raw_boot.Scale(target_w, target_h);
+    ox = wx + Math.Int((ww - canvas.GetWidth()) / 2);
+    oy = wy + Math.Int((wh - canvas.GetHeight()) / 2);
+
+    base = Sprite(canvas);
+    base.SetPosition(ox, oy, 0);
+
+    seg_w = Math.Int(22 * scale);
+    seg_h = Math.Int(9 * scale);
+    if (seg_w < 1) seg_w = 1;
+    if (seg_h < 1) seg_h = 1;
+    seg_img = raw_segment.Scale(seg_w, seg_h);
+
+    seg = Sprite(seg_img);
+    seg.SetZ(1);
+    seg.SetOpacity(0);
+
+    wseg = Sprite(seg_img);
+    wseg.SetZ(1);
+    wseg.SetOpacity(0);
+
+    track_left = ox + Math.Int(259 * scale);
+    track_right = ox + Math.Int(378 * scale);
+    track_width = track_right - track_left;
+    if (track_width < 1) track_width = 1;
+
+    d = [];
+    d.wx = wx;
+    d.wy = wy;
+    d.ww = ww;
+    d.wh = wh;
+    d.ox = ox;
+    d.oy = oy;
+    d.scale = scale;
+    d.canvas = canvas;
+    d.base = base;
+    d.seg_img = seg_img;
+    d.seg = seg;
+    d.wseg = wseg;
+    d.track_left = track_left;
+    d.track_right = track_right;
+    d.track_width = track_width;
+    d.track_y = oy + Math.Int(353 * scale);
+    return d;
+}
+
+fun clear_displays() {
+    for (i = 0; i < display_count; i++) {
+        displays[i].base.SetOpacity(0);
+        displays[i].seg.SetOpacity(0);
+        displays[i].wseg.SetOpacity(0);
+    }
+    displays = [];
+    display_count = 0;
+}
+
+fun current_layout_signature() {
+    sig = "";
+    if (Window.GetWidth(0) != NULL && Window.GetWidth(0) > 0) {
+        i = 0;
+        while (Window.GetWidth(i) != NULL && Window.GetWidth(i) > 0 && i < 16) {
+            sig += i + ":" + num_or(Window.GetX(i), 0) + "," + num_or(Window.GetY(i), 0) + "," + Window.GetWidth(i) + "x" + Window.GetHeight(i) + ";";
+            i++;
+        }
+        return sig;
+    }
+    ww = Window.GetWidth();
+    wh = Window.GetHeight();
+    if (ww == NULL || ww <= 0 || wh == NULL || wh <= 0) return "";
+    return "0:" + num_or(Window.GetX(), 0) + "," + num_or(Window.GetY(), 0) + "," + ww + "x" + wh + ";";
+}
+
+fun sync_layout() {
+    sig = current_layout_signature();
+    if (sig == "" || sig == layout_sig) return;
+
+    clear_displays();
+    layout_sig = sig;
+
+    if (Window.GetWidth(0) != NULL && Window.GetWidth(0) > 0) {
+        i = 0;
+        while (Window.GetWidth(i) != NULL && Window.GetWidth(i) > 0 && i < 16) {
+            ww = Window.GetWidth(i);
+            wh = Window.GetHeight(i);
+            if (ww > 0 && wh != NULL && wh > 0) {
+                wx = num_or(Window.GetX(i), 0);
+                wy = num_or(Window.GetY(i), 0);
+                displays[display_count] = build_display(wx, wy, ww, wh);
+                display_count++;
+            }
+            i++;
+        }
+    } else {
+        ww = Window.GetWidth();
+        wh = Window.GetHeight();
+        if (ww != NULL && ww > 0 && wh != NULL && wh > 0) {
+            wx = num_or(Window.GetX(), 0);
+            wy = num_or(Window.GetY(), 0);
+            displays[0] = build_display(wx, wy, ww, wh);
+            display_count = 1;
+        }
+    }
+}
+
+sync_layout();
+
+fun draw_segment(d, sprite, offset) {
+    source_x = 0;
+    if (offset < 0) source_x = -offset;
+    x = offset;
+    if (x < 0) x = 0;
+    width = d.seg_img.GetWidth() - source_x;
+    if (width > d.track_width - x) width = d.track_width - x;
+    if (width > 0) {
+        sprite.SetImage(d.seg_img.Crop(source_x, 0, width, d.seg_img.GetHeight()));
+        sprite.SetPosition(d.track_left + x, d.track_y, 1);
+        sprite.SetOpacity(1);
+    } else {
+        sprite.SetOpacity(0);
+    }
+}
+
+fun refresh() {
+    sync_layout();
+    if (!prompting) {
+        phase = (phase + 2) % 119;
+        for (i = 0; i < display_count; i++) {
+            d = displays[i];
+            offset = Math.Int(phase * d.track_width / 119);
+            draw_segment(d, d.seg, offset);
+            draw_segment(d, d.wseg, offset - d.track_width);
+        }
+    } else {
+        for (i = 0; i < display_count; i++) {
+            displays[i].seg.SetOpacity(0);
+            displays[i].wseg.SetOpacity(0);
+        }
+    }
+}
+Plymouth.SetRefreshFunction(refresh);
+
+fun primary_display() {
+    if (display_count > 0) return displays[0];
+    return NULL;
+}
+
+fun show_message(text) {
+    sync_layout();
+    image = Image.Text(text, 1, 1, 1);
+    d = primary_display();
+    if (d != NULL) {
+        message_sprite.SetImage(image);
+        message_sprite.SetPosition(d.wx + Math.Int((d.ww - image.GetWidth()) / 2), d.oy + Math.Int(400 * d.scale), 20);
+        message_sprite.SetOpacity(1);
+    }
+}
+
+fun password(prompt, count) {
+    prompting = 1;
+    show_message(prompt);
+    stars = "";
+    for (i = 0; i < count; i++) stars += "*";
+    image = Image.Text(stars, 1, 1, 1);
+    d = primary_display();
+    if (d != NULL) {
+        input_sprite.SetImage(image);
+        input_sprite.SetPosition(d.wx + Math.Int((d.ww - image.GetWidth()) / 2), d.oy + Math.Int(420 * d.scale), 21);
+        input_sprite.SetOpacity(1);
+    }
+}
+
+fun question(prompt, text) {
+    prompting = 1;
+    show_message(prompt);
+    image = Image.Text(text, 1, 1, 1);
+    d = primary_display();
+    if (d != NULL) {
+        input_sprite.SetImage(image);
+        input_sprite.SetPosition(d.wx + Math.Int((d.ww - image.GetWidth()) / 2), d.oy + Math.Int(420 * d.scale), 21);
+        input_sprite.SetOpacity(1);
+    }
+}
+
+fun normal() {
+    prompting = 0;
+    message_sprite.SetOpacity(0);
+    input_sprite.SetOpacity(0);
+}
+
+Plymouth.SetDisplayPasswordFunction(password);
+Plymouth.SetDisplayQuestionFunction(question);
+Plymouth.SetDisplayNormalFunction(normal);
+Plymouth.SetMessageFunction(show_message);

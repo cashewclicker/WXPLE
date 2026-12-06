@@ -1,0 +1,22 @@
+#!/bin/bash
+set -euo pipefail
+
+# Invoked via pam_exec when SDDM authenticates a user.
+# With SDDM ReuseSession=true, SDDM switches back to the user's already-running
+# session after authenticating; unlock its kscreenlocker so the user isn't
+# prompted for their password a second time.
+
+target_user="${PAM_USER:-}"
+[ -n "$target_user" ] || exit 0
+[ "$target_user" != "sddm" ] || exit 0
+
+while IFS= read -r line; do
+    sid=$(awk '{print $1}' <<<"$line")
+    [ -n "$sid" ] || continue
+    suser=$(loginctl show-session "$sid" -p Name --value 2>/dev/null || true)
+    sclass=$(loginctl show-session "$sid" -p Class --value 2>/dev/null || true)
+    stype=$(loginctl show-session "$sid" -p Type --value 2>/dev/null || true)
+    if [[ "$suser" == "$target_user" && "$sclass" == "user" && ( "$stype" == "wayland" || "$stype" == "x11" ) ]]; then
+        loginctl unlock-session "$sid" || true
+    fi
+done < <(loginctl list-sessions --no-legend 2>/dev/null || true)

@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=Windows XP Linux Edition Boot
+Description=Windows XP boot artwork centered on all displays and aspect ratios
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/xp-boot
+ScriptFile=/usr/share/plymouth/themes/xp-boot/xp-boot.script

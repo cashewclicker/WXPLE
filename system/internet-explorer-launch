@@ -1,0 +1,19 @@
+#!/bin/sh
+set -eu
+
+PROFILE="$HOME/.local/share/internet-explorer/profile"
+TEMPLATE="/opt/wxple/internet-explorer/profile-template"
+BIN="/opt/wxple/internet-explorer/firefox/firefox"
+
+mkdir -p "$PROFILE"
+if [ ! -d "$PROFILE/chrome" ] && [ -d "$TEMPLATE/chrome" ]; then
+    cp -a "$TEMPLATE/chrome" "$PROFILE/chrome"
+fi
+if [ -f "$TEMPLATE/user.js" ]; then
+    cp -f "$TEMPLATE/user.js" "$PROFILE/user.js"
+fi
+if [ ! -f "$PROFILE/prefs.js" ] && [ -f "$TEMPLATE/initial-prefs.js" ]; then
+    cp -f "$TEMPLATE/initial-prefs.js" "$PROFILE/prefs.js"
+fi
+
+exec "$BIN" --new-instance --profile "$PROFILE" "$@"

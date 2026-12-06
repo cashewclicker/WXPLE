@@ -1,0 +1,16 @@
+# Build outputs and generated ISO images
+build/
+*.iso
+
+# Upstream XPlasma Plus cache (auto-downloaded by scripts/build-wxple-iso.sh)
+upstream/
+
+# Python bytecode caches
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Temporary/editor artifacts
+.DS_Store
+*.swp
+*.tmp

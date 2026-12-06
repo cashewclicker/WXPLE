@@ -1,0 +1,86 @@
+#!/bin/bash
+set -euo pipefail
+
+# Checks WXPLE (Windows XP Linux Edition) prerequisites for Epic Games Launcher Preview
+# and Fortnite (Easy Anti-Cheat Linux v2).
+
+pass() { printf '[OK]   %s\n' "$1"; }
+warn() { printf '[WARN] %s\n' "$1"; }
+fail() { printf '[FAIL] %s\n' "$1"; }
+
+echo "=== WXPLE (Windows XP Linux Edition) — Epic Games & Fortnite (EAC Linux v2) Readiness ==="
+
+if command -v EpicGamesLauncher >/dev/null 2>&1; then
+    pass "Epic Games Launcher installed: $(command -v EpicGamesLauncher)"
+else
+    fail "EpicGamesLauncher binary not found"
+fi
+
+if command -v vulkaninfo >/dev/null 2>&1; then
+    pass "Vulkan tools installed ($(command -v vulkaninfo))"
+else
+    warn "vulkaninfo not found"
+fi
+
+if [ -d /sys/firmware/efi ]; then
+    pass "Booted in UEFI mode"
+else
+    fail "Booted in Legacy BIOS mode (Fortnite EAC v2 requires UEFI + Secure Boot)"
+fi
+
+if command -v mokutil >/dev/null 2>&1; then
+    sb_state=$(mokutil --sb-state 2>/dev/null || true)
+    if echo "$sb_state" | grep -qi "SecureBoot enabled"; then
+        pass "UEFI Secure Boot enabled"
+    else
+        fail "UEFI Secure Boot is not enabled (${sb_state:-unknown})"
+    fi
+else
+    warn "mokutil not available"
+fi
+
+if [ -e /dev/tpmrm0 ] || [ -e /dev/tpm0 ]; then
+    pass "TPM 2.0 device present (/dev/tpmrm0)"
+else
+    fail "TPM 2.0 device missing (enable TPM 2.0 / fTPM / PTT in UEFI/BIOS)"
+fi
+
+if [ -r /sys/kernel/security/lockdown ]; then
+    lockdown=$(cat /sys/kernel/security/lockdown)
+    if echo "$lockdown" | grep -qE '\[(integrity|confidentiality)\]'; then
+        pass "Kernel lockdown active: $lockdown"
+    else
+        fail "Kernel lockdown not in integrity mode: $lockdown"
+    fi
+else
+    warn "/sys/kernel/security/lockdown not readable"
+fi
+
+if [ -r /sys/kernel/security/lsm ]; then
+    lsm=$(cat /sys/kernel/security/lsm)
+    if echo ",$lsm," | grep -q ",bpf,"; then
+        pass "BPF LSM active ($lsm)"
+    else
+        fail "BPF LSM inactive ($lsm)"
+    fi
+fi
+
+kexec_disabled=$(sysctl -n kernel.kexec_load_disabled 2>/dev/null || echo "0")
+if [ "$kexec_disabled" = "1" ]; then
+    pass "kernel.kexec_load_disabled = 1"
+else
+    fail "kernel.kexec_load_disabled = $kexec_disabled (expected 1)"
+fi
+
+if [ -d /sys/class/iommu ] && [ -n "$(ls -A /sys/class/iommu 2>/dev/null || true)" ]; then
+    pass "IOMMU groups active (/sys/class/iommu)"
+else
+    fail "No IOMMU hardware active (enable VT-d / AMD-Vi IOMMU in UEFI/BIOS)"
+fi
+
+cmdline=$(cat /proc/cmdline 2>/dev/null || true)
+if echo "$cmdline" | grep -q "module.sig_enforce=1"; then
+    pass "Kernel module signature enforcement enabled (module.sig_enforce=1)"
+else
+    warn "module.sig_enforce=1 not present on kernel command line"
+fi

@@ -1,0 +1,118 @@
+#!/bin/bash
+set -euo pipefail
+
+# Runs once on the user's very first KDE Plasma login to apply the XPlasma Plus
+# Luna Blue theme, taskbar/Start menu, HiDPI XP icons, cursors, sounds, and
+# Quick Launch defaults against the live Plasma shell.
+
+LOG_DIR="$HOME/.local/state"
+mkdir -p "$LOG_DIR"
+LOG_FILE="$LOG_DIR/wxple-first-login.log"
+exec >>"$LOG_FILE" 2>&1
+
+echo "=== WXPLE First Login Setup ($(date)) ==="
+
+AUTOSTART_FILE="$HOME/.config/autostart/wxple-first-login.desktop"
+XPLASMA_BIN="/opt/wxple/xplasma-runtime/bin/xplasma"
+TOOLS_DIR="$HOME/.local/share/kde-xp-suite/runtime/tools"
+THEME_FILE="$HOME/.local/share/xplasma/assets/themes/XP Presets/Luna Blue.theme"
+
+fc-cache -f || true
+
+QDBUS=$(command -v qdbus6 || command -v qdbus-qt6 || command -v qdbus || echo "/usr/lib/qt6/bin/qdbus")
+
+# Wait for plasmashell to finish initializing desktops
+for _ in $(seq 1 45); do
+    count=$("$QDBUS" org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "print(desktops().length);" 2>/dev/null || echo "0")
+    if [ "${count:-0}" -gt 0 ] 2>/dev/null; then
+        break
+    fi
+    sleep 1
+done
+
+# Apply full Luna Blue look
+"$XPLASMA_BIN" apply "$THEME_FILE" || true
+"$XPLASMA_BIN" sounds "Windows Default" || true
+"$XPLASMA_BIN" pointers "Windows Default" || true
+
+# Apply HiDPI icon expansion layer if present
+if [ -f "$TOOLS_DIR/icons.tar.gz" ] && [ -f "$TOOLS_DIR/xp-icons.py" ]; then
+    TMP_ICONS=$(mktemp -d /tmp/wxple-icons-XXXXXX)
+    tar -xzf "$TOOLS_DIR/icons.tar.gz" -C "$TMP_ICONS"
+    python3 - "$TOOLS_DIR/xp-icons.py" "$TMP_ICONS/xplasma-xp-extended" "$HOME" <<'PY' || true
+import importlib.util, sys
+from pathlib import Path
+spec = importlib.util.spec_from_file_location("xp_icons", sys.argv[1])
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+mod.copy_layer(Path(sys.argv[2]), Path(sys.argv[3]), hidpi=True)
+mod.repair(Path(sys.argv[3]))
+PY
+    rm -rf "$TMP_ICONS"
+fi
+
+# Window behavior, outline, and decoration helpers
+if [ -f "$TOOLS_DIR/outline.qml" ]; then
+    mkdir -p "$HOME/.local/share/kwin/xplasma"
+    cp -f "$TOOLS_DIR/outline.qml" "$HOME/.local/share/kwin/xplasma/outline.qml"
+fi
+BACKUP_DIR="$HOME/.local/share/kde-xp-suite/behavior-backup"
+mkdir -p "$BACKUP_DIR"
+for cfg in kwinrc klaunchrc plasma-org.kde.plasma.desktop-appletsrc; do
+    [ -f "$HOME/.config/$cfg" ] && cp -f "$HOME/.config/$cfg" "$BACKUP_DIR/$cfg" || touch "$BACKUP_DIR/$cfg"
+done
+[ -f "$TOOLS_DIR/xp-behavior.py" ] && python3 "$TOOLS_DIR/xp-behavior.py" || true
+[ -f "$TOOLS_DIR/xp-decoration.py" ] && python3 "$TOOLS_DIR/xp-decoration.py" || true
+[ -f "$HOME/.local/share/xplasma/cursor-sync.py" ] && python3 "$HOME/.local/share/xplasma/cursor-sync.py" || true
+
+# Set XP desktop icon sizing & Quick Launch pins (System Settings, Dolphin, Internet Explorer)
+"$QDBUS" org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript '
+desktops().forEach(function(d){
+  d.currentConfigGroup=["General"];
+  d.writeConfig("iconSize",1);
+  d.writeConfig("arrangement",1);
+  d.writeConfig("labelWidth",0);
+  d.writeConfig("textLines",2);
+  d.reloadConfig();
+});
+var quickUrls = [
+  "file:///usr/share/applications/systemsettings.desktop",
+  "file:///usr/share/applications/org.kde.dolphin.desktop",
+  "file:///usr/share/applications/internet-explorer.desktop"
+];
+panels().forEach(function(p){
+  var quick = null;
+  p.widgets().forEach(function(w){
+    if (w.type === "org.kde.plasma.quicklaunch" && !quick) quick = w;
+  });
+  if (!quick) quick = p.addWidget("org.kde.plasma.quicklaunch");
+  quick.currentConfigGroup = ["General"];
+  quick.writeConfig("launcherUrls", quickUrls);
+  quick.writeConfig("maxSectionCount", 1);
+  quick.writeConfig("showLauncherNames", false);
+  quick.writeConfig("enablePopup", false);
+  quick.reloadConfig();
+  var start = p.widgets().filter(function(w){ return w.type === "fyi.hotsocket.xplasma.start"; })[0];
+  if (start) quick.index = start.index + 1;
+});' || true
+
+# Enable user-level session & cursor sync units if systemd user session is active
+if [ -d /run/systemd/system ]; then
+    mkdir -p "$HOME/.config/systemd/user"
+    for f in xp-session-theme.path xp-session-theme.service xp-cursor-sync.path xp-cursor-sync.service; do
+        [ -f "$TOOLS_DIR/$f" ] && cp -f "$TOOLS_DIR/$f" "$HOME/.config/systemd/user/$f"
+    done
+    systemctl --user daemon-reload || true
+    systemctl --user enable --now xp-session-theme.path || true
+    systemctl --user enable --now xp-cursor-sync.path || true
+fi
+
+# Refresh GTK font defaults
+if command -v gsettings >/dev/null 2>&1; then
+    gsettings set org.gnome.desktop.interface font-name "Tahoma OS 8" || true
+    gsettings set org.gnome.desktop.interface monospace-font-name "Lucida Console 10" || true
+fi
+
+# Remove one-shot autostart so subsequent logins are instant
+rm -f "$AUTOSTART_FILE"
+echo "=== WXPLE First Login Setup Finished ==="

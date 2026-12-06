@@ -1,0 +1,22 @@
+[Unit]
+Description=Windows XP Linux Edition Setup (Text Mode Installer)
+After=systemd-user-sessions.service plymouth-quit-wait.service systemd-udev-settle.service
+Before=getty@tty1.service
+Conflicts=getty@tty1.service
+ConditionPathExists=/run/live/medium/live/filesystem.squashfs
+ConditionKernelCommandLine=!wxple.live
+
+[Service]
+Type=oneshot
+ExecStartPre=-/bin/plymouth quit
+ExecStart=/usr/bin/python3 /usr/local/bin/wxple-setup.py
+StandardInput=tty
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+RemainAfterExit=no
+
+[Install]
+WantedBy=multi-user.target

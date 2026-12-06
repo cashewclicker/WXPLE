@@ -1,0 +1,11 @@
+[Unit]
+Description=Lock active desktop sessions and switch to SDDM greeter before sleep
+Before=sleep.target
+StopWhenUnneeded=yes
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/libexec/wxple-prepare-sleep
+
+[Install]
+WantedBy=sleep.target

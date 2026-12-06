@@ -1,0 +1,37 @@
+#!/bin/bash
+set -euo pipefail
+
+# Lock all graphical user sessions so VT-switching cannot bypass authentication,
+# then switch Seat0 to the SDDM greeter BEFORE suspending so wake-up lands directly
+# on the SDDM XP Welcome login screen.
+
+has_graphical_session=0
+while IFS= read -r line; do
+    sid=$(awk '{print $1}' <<<"$line")
+    [ -n "$sid" ] || continue
+    stype=$(loginctl show-session "$sid" -p Type --value 2>/dev/null || true)
+    sclass=$(loginctl show-session "$sid" -p Class --value 2>/dev/null || true)
+    if [[ "$sclass" == "user" && ( "$stype" == "wayland" || "$stype" == "x11" ) ]]; then
+        has_graphical_session=1
+        loginctl lock-session "$sid" || true
+    fi
+done < <(loginctl list-sessions --no-legend 2>/dev/null || true)
+
+if [ "$has_graphical_session" -eq 1 ] && systemctl is-active --quiet sddm.service; then
+    gdbus call --system \
+        --dest org.freedesktop.DisplayManager \
+        --object-path /org/freedesktop/DisplayManager/Seat0 \
+        --method org.freedesktop.DisplayManager.Seat.SwitchToGreeter >/dev/null 2>&1 || true
+
+    # Wait briefly for Seat0's active session to become the SDDM greeter before suspend
+    for _ in $(seq 1 30); do
+        active_sid=$(loginctl show-seat seat0 -p ActiveSession --value 2>/dev/null || true)
+        if [ -n "$active_sid" ]; then
+            active_class=$(loginctl show-session "$active_sid" -p Class --value 2>/dev/null || true)
+            if [ "$active_class" = "greeter" ]; then
+                break
+            fi
+        fi
+        sleep 0.1
+    done
+fi

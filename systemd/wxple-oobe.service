@@ -1,0 +1,20 @@
+[Unit]
+Description=Windows XP Linux Edition First-Boot Configuration Wizard (OOBE)
+After=NetworkManager.service systemd-user-sessions.service plymouth-quit.service
+Before=sddm.service display-manager.service getty@tty1.service
+Conflicts=getty@tty1.service
+ConditionPathExists=/etc/wxple-oobe-pending
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/wxple-oobe-launch.sh
+StandardInput=tty
+StandardOutput=journal+console
+StandardError=journal+console
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+PAMName=login
+
+[Install]
+WantedBy=multi-user.target
