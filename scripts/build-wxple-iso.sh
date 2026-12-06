@@ -10,13 +10,14 @@ ROOTFS="$BUILD_DIR/rootfs"
 ISO_DIR="$BUILD_DIR/iso"
 OUT_ISO="$WORK_DIR/windows-xp-linux-edition-1.0-amd64.iso"
 XPLASMA_VERSION="1.0.3"
-XPLASMA_URL="https://github.com/andymenard/XPlasma-Plus/releases/download/v${XPLASMA_VERSION}/xplasma-plus-${XPLASMA_VERSION}-installer-generic.tar.gz"
-XPLASMA_TARBALL="$WORK_DIR/upstream/xplasma-plus-${XPLASMA_VERSION}-installer-generic.tar.gz"
+XPLASMA_URL="https://github.com/andymenard/XPlasma-Plus/releases/download/v${XPLASMA_VERSION}/xplasma-plus-${XPLASMA_VERSION}-installer-kubuntu-26.04-amd64.tar.gz"
+XPLASMA_TARBALL="$WORK_DIR/upstream/xplasma-plus-${XPLASMA_VERSION}-installer-kubuntu-26.04-amd64.tar.gz"
 XPLASMA_RELEASE="$WORK_DIR/upstream/xplasma-release/XPlasma-Plus-${XPLASMA_VERSION}"
 JOBS="${JOBS:-$(nproc)}"
 
-if [ ! -d "$XPLASMA_RELEASE/payload" ]; then
-    echo "==> Fetching upstream XPlasma Plus ${XPLASMA_VERSION} release..."
+if [ ! -d "$XPLASMA_RELEASE/prebuilt" ]; then
+    echo "==> Fetching upstream XPlasma Plus ${XPLASMA_VERSION} (Kubuntu 26.04 amd64) release..."
+    rm -rf "$WORK_DIR/upstream/xplasma-release"
     mkdir -p "$WORK_DIR/upstream/xplasma-release"
     if [ ! -f "$XPLASMA_TARBALL" ]; then
         curl -fsSL -o "$XPLASMA_TARBALL" "$XPLASMA_URL"
@@ -131,10 +132,18 @@ apt-get install -y --no-install-recommends \
     sddm \
     plasma-desktop \
     plasma-workspace \
+    plasma-session-wayland \
+    plasma-session-x11 \
     systemsettings \
     kinfocenter \
     plasma-systemmonitor \
+    ksystemstats \
     ksystemlog \
+    kmenuedit \
+    kde-config-screenlocker \
+    kde-config-sddm \
+    libkf6kcmutils-bin \
+    libpam-kwallet5 \
     partitionmanager \
     plasma-discover \
     packagekit \
@@ -143,6 +152,7 @@ apt-get install -y --no-install-recommends \
     xdg-desktop-portal-kde \
     kwin-wayland \
     kwin-x11 \
+    kwin-style-aurorae \
     kscreen \
     powerdevil \
     plasma-pa \
@@ -332,7 +342,16 @@ cmake -S /tmp/xplasma-build/src/xplasma -B /tmp/xplasma-build/out -G Ninja \
 cmake --build /tmp/xplasma-build/out --parallel "$JOBS" --target xplasma-runtime
 cmake --install /tmp/xplasma-build/out
 rm -rf /tmp/xplasma-build
+CHROOT_BUILD
 
+# Install prebuilt Plasma 6.6 forked applets and KWin caption effect from the Kubuntu 26.04 release
+for prebuilt_rt in "$XPLASMA_RELEASE"/prebuilt/*/runtime/lib/xplasma; do
+    [ -d "$prebuilt_rt" ] || continue
+    [ -d "$prebuilt_rt/forks" ] && cp -a "$prebuilt_rt/forks" "$ROOTFS/opt/wxple/xplasma-runtime/lib/xplasma/"
+    [ -d "$prebuilt_rt/caption" ] && cp -a "$prebuilt_rt/caption" "$ROOTFS/opt/wxple/xplasma-runtime/lib/xplasma/"
+done
+
+chroot "$ROOTFS" bash -e <<'CHROOT_WRAPPERS'
 # Wrapper scripts preserve applicationDirPath() so xplasma finds xplasma-edit beside it
 for bin in xplasma xplasma-edit xplasma-setup; do
     if [ -x "/opt/wxple/xplasma-runtime/bin/$bin" ]; then
@@ -348,7 +367,7 @@ apt-get purge -y \
 apt-get autoremove -y --purge || true
 apt-get clean
 rm -rf /var/lib/apt/lists/*
-CHROOT_BUILD
+CHROOT_WRAPPERS
 
 echo "==> [5/7] Installing centered Plymouth xp-boot, SDDM xp-welcome, sleep/wake hooks, and WXPLE Setup/OOBE..."
 # Re-apply WXPLE distro branding after all apt-get operations so base-files does not overwrite it

@@ -71,6 +71,10 @@ class WxpleComponentTests(unittest.TestCase):
         self.assertIn("99-winxp-no-default-kde-themes", build_sh)
         for app_pkg in (
             "systemsettings",
+            "plasma-session-wayland",
+            "plasma-session-x11",
+            "kwin-style-aurorae",
+            "ksystemstats",
             "kolourpaint",
             "gwenview",
             "okular",
