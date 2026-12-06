@@ -690,7 +690,9 @@ set default=0
 set timeout=5
 set gfxmode=auto
 set gfxpayload=keep
-insmod all_video
+if [ "$grub_platform" = "pc" ]; then
+    insmod all_video
+fi
 
 menuentry "Windows XP Linux Edition Setup (Text Mode Installer)" {
     linux /live/vmlinuz boot=live components quiet splash lockdown=integrity module.sig_enforce=1 iommu.passthrough=0 intel_iommu=on
@@ -736,18 +738,22 @@ fi
 GCD_BIN="$ROOTFS/usr/lib/grub/x86_64-efi-signed/gcdx64.efi.signed"
 
 # Build FAT16 EFI System Partition image using Canonical/Microsoft-signed shim + signed GRUB CD binary
+# Note: omit fbx64.efi (fallback.efi) from live ISO /EFI/BOOT so shim does not trigger reset loops
+mkdir -p "$ISO_DIR/EFI/BOOT"
+cp -f "$SHIM_BIN" "$ISO_DIR/EFI/BOOT/BOOTX64.EFI"
+cp -f "$GCD_BIN" "$ISO_DIR/EFI/BOOT/grubx64.efi"
+for extra in mmx64.efi mmx64.efi.signed; do
+    if [ -f "$ROOTFS/usr/lib/shim/$extra" ] && [ ! -L "$ROOTFS/usr/lib/shim/$extra" ]; then
+        target_name="${extra%.signed}"
+        cp -f "$ROOTFS/usr/lib/shim/$extra" "$ISO_DIR/EFI/BOOT/$target_name" || true
+    fi
+done
+
 rm -f "$ISO_DIR/efi.img"
 dd if=/dev/zero of="$ISO_DIR/efi.img" bs=1M count=16 status=none
 mkfs.fat -F16 -n WXPLEEFI "$ISO_DIR/efi.img" >/dev/null
 mmd -i "$ISO_DIR/efi.img" ::/EFI ::/EFI/BOOT ::/EFI/ubuntu
-mcopy -i "$ISO_DIR/efi.img" "$SHIM_BIN" ::/EFI/BOOT/BOOTX64.EFI
-mcopy -i "$ISO_DIR/efi.img" "$GCD_BIN" ::/EFI/BOOT/grubx64.efi
-for extra in mmx64.efi mmx64.efi.signed fbx64.efi fbx64.efi.signed; do
-    if [ -f "$ROOTFS/usr/lib/shim/$extra" ] && [ ! -L "$ROOTFS/usr/lib/shim/$extra" ]; then
-        target_name="${extra%.signed}"
-        mcopy -i "$ISO_DIR/efi.img" "$ROOTFS/usr/lib/shim/$extra" "::/EFI/BOOT/$target_name" || true
-    fi
-done
+mcopy -i "$ISO_DIR/efi.img" "$ISO_DIR/EFI/BOOT/"* ::/EFI/BOOT/
 mcopy -i "$ISO_DIR/efi.img" "$SHIM_BIN" ::/EFI/ubuntu/shimx64.efi
 mcopy -i "$ISO_DIR/efi.img" "$GCD_BIN" ::/EFI/ubuntu/grubx64.efi
 mcopy -i "$ISO_DIR/efi.img" "$ISO_DIR/EFI/ubuntu/grub.cfg" ::/EFI/ubuntu/grub.cfg

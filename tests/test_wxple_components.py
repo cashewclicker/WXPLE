@@ -105,6 +105,8 @@ class WxpleComponentTests(unittest.TestCase):
             "/EFI/ubuntu",
         ):
             self.assertIn(app_pkg, build_sh)
+        self.assertIn("for extra in mmx64.efi mmx64.efi.signed;", build_sh)
+        self.assertIn('if [ "$grub_platform" = "pc" ]; then', build_sh)
 
         sysctl_conf = (ROOT / "system/etc/sysctl.d/99-winxp-eac-gaming.conf").read_text()
         self.assertIn("kernel.kexec_load_disabled = 1", sysctl_conf)
