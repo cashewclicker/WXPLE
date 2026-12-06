@@ -28,8 +28,11 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Install Python test dependencies
+        run: python3 -m pip install --no-cache-dir PySide6
+
       - name: Run unit tests
-        run: python3 -m unittest discover -s tests -p "test_*.py" -v
+        run: QT_QPA_PLATFORM=offscreen python3 -m unittest discover -s tests -p "test_*.py" -v
 
   build-iso:
     name: Build WXPLE 1.0 amd64 ISO
