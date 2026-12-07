@@ -586,7 +586,9 @@ HOME=/root QT_QPA_PLATFORM=offscreen /opt/wxple/xplasma-runtime/bin/xplasma buil
     "/root/.local/share/xplasma/assets/themes/XP Presets/Luna Blue.theme" \
     --out /tmp/xp-system-build
 
-mkdir -p /usr/share/color-schemes /usr/share/aurorae/themes /usr/share/plasma/desktoptheme /usr/share/themes /usr/share/wallpapers/Bliss/contents/images /etc/xdg
+mkdir -p /usr/share/color-schemes /usr/share/aurorae/themes /usr/share/plasma/desktoptheme /usr/share/plasma/look-and-feel /usr/share/themes /usr/share/wallpapers/Bliss/contents/images /etc/xdg
+[ -d /opt/wxple/xplasma-plus/payload/templates/session ] && cp -a /opt/wxple/xplasma-plus/payload/templates/session /usr/share/plasma/look-and-feel/local.xp.session.desktop
+[ -d /opt/wxple/xplasma-plus/payload/templates/welcome-splash ] && cp -a /opt/wxple/xplasma-plus/payload/templates/welcome-splash /usr/share/plasma/look-and-feel/local.xp.welcome.desktop
 [ -d /tmp/xp-system-build/color-schemes ] && cp -a /tmp/xp-system-build/color-schemes/. /usr/share/color-schemes/
 [ -d /tmp/xp-system-build/aurorae ] && cp -a /tmp/xp-system-build/aurorae/. /usr/share/aurorae/themes/
 [ -d /tmp/xp-system-build/desktoptheme ] && cp -a /tmp/xp-system-build/desktoptheme/. /usr/share/plasma/desktoptheme/
@@ -624,6 +626,7 @@ fixedFont=Lucida Console,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0
 
 [KDE]
 widgetStyle=XPlasma
+LookAndFeelPackage=local.xp.session.desktop
 
 [WM]
 activeFont=Trebuchet MS,10,-1,5,700,0,0,0,0,0,0,0,0,0,0,1,,0,0

@@ -34,6 +34,13 @@ done
 "$XPLASMA_BIN" apply "$THEME_FILE" || true
 "$XPLASMA_BIN" sounds "Windows Default" || true
 "$XPLASMA_BIN" pointers "Windows Default" || true
+KWRITE=$(command -v kwriteconfig6 || true)
+if [ -n "$KWRITE" ] && [ -f "$HOME/.local/share/plasma/look-and-feel/local.xp.session.desktop/contents/logout/Logout.qml" ]; then
+    "$KWRITE" --file kdeglobals --group KDE --key LookAndFeelPackage local.xp.session.desktop || true
+fi
+if [ -x /usr/lib/x86_64-linux-gnu/libexec/ksmserver-logout-greeter ]; then
+    /usr/lib/x86_64-linux-gnu/libexec/ksmserver-logout-greeter --help >/dev/null 2>&1 || true
+fi
 
 # Apply HiDPI icon expansion layer if present
 if [ -f "$TOOLS_DIR/icons.tar.gz" ] && [ -f "$TOOLS_DIR/xp-icons.py" ]; then

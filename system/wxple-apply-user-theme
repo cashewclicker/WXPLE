@@ -19,8 +19,25 @@ def copy_tree(src: Path, dst: Path) -> None:
         return
     dst.parent.mkdir(parents=True, exist_ok=True)
     if src.is_dir():
-        shutil.copytree(src, dst, symlinks=True, dirs_exist_ok=True)
+        dst.mkdir(parents=True, exist_ok=True)
+        for root, dirs, files in os.walk(src, followlinks=False):
+            rel = Path(root).relative_to(src)
+            target_root = dst / rel
+            target_root.mkdir(parents=True, exist_ok=True)
+            for d in dirs:
+                (target_root / d).mkdir(exist_ok=True)
+            for name in files:
+                s_item = Path(root) / name
+                d_item = target_root / name
+                if d_item.is_symlink() or d_item.exists():
+                    d_item.unlink()
+                if s_item.is_symlink():
+                    os.symlink(os.readlink(s_item), d_item)
+                else:
+                    shutil.copy2(s_item, d_item)
     else:
+        if dst.is_symlink() or dst.exists():
+            dst.unlink()
         shutil.copy2(src, dst)
 
 
@@ -96,8 +113,9 @@ def apply_for_user(username: str) -> None:
         '<?xml version="1.0"?><fontconfig><!-- WXPLE interface fonts --></fontconfig>\n'
     )
 
-    # 3. Welcome KSplash & XP user avatars
+    # 3. Welcome KSplash, XP session dialogs (Log Off / Turn Off Computer), & user avatars
     copy_tree(PAYLOAD / "templates/welcome-splash", home / ".local/share/plasma/look-and-feel/local.xp.welcome.desktop")
+    copy_tree(PAYLOAD / "templates/session", home / ".local/share/plasma/look-and-feel/local.xp.session.desktop")
     write_ini_kv(home / ".config/ksplashrc", "KSplash", {"Theme": "local.xp.welcome.desktop", "Engine": "KSplashQML"})
     copy_tree(PAYLOAD / "assets/user-pictures", home / ".local/share/plasma/avatars/windows-xp")
 
@@ -151,7 +169,10 @@ def apply_for_user(username: str) -> None:
     if luna_msstyles.is_file():
         write_ini_kv(home / ".config/xplasmarc", "Theme", {"Path": str(luna_msstyles), "Variant": "NormalColor", "Source": str(luna_msstyles)})
         write_ini_kv(home / ".config/xplasmarc", "Text", {"Kerning": "false"})
-        write_ini_kv(home / ".config/kdeglobals", "KDE", {"widgetStyle": "XPlasma"})
+        write_ini_kv(home / ".config/kdeglobals", "KDE", {
+            "widgetStyle": "XPlasma",
+            "LookAndFeelPackage": "local.xp.session.desktop",
+        })
         write_ini_kv(home / ".config/kcminputrc", "Mouse", {"cursorTheme": "xp-windows-default", "cursorSize": "32"})
 
     # 7. First-login Plasma configuration autostart (runs once inside live Plasma session)

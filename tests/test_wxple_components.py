@@ -57,6 +57,8 @@ class WxpleComponentTests(unittest.TestCase):
         apply_user = (ROOT / "system/wxple-apply-user-theme").read_text()
         self.assertIn("internet-explorer.desktop", apply_user)
         self.assertIn("widgetStyle", apply_user)
+        self.assertIn("local.xp.session.desktop", apply_user)
+        self.assertIn("LookAndFeelPackage", apply_user)
 
         build_sh = (ROOT / "scripts/build-wxple-iso.sh").read_text()
         self.assertIn("resolute", build_sh)
