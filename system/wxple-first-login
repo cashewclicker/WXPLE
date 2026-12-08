@@ -72,7 +72,23 @@ done
 [ -f "$TOOLS_DIR/xp-decoration.py" ] && python3 "$TOOLS_DIR/xp-decoration.py" || true
 [ -f "$HOME/.local/share/xplasma/cursor-sync.py" ] && python3 "$HOME/.local/share/xplasma/cursor-sync.py" || true
 
-# Set XP desktop icon sizing & Quick Launch pins (System Settings, Dolphin, Internet Explorer)
+# Wait for panel Start button geometry before inserting Quick Launch right beside Start
+for _ in $(seq 1 20); do
+    ready=$("$QDBUS" org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript '
+var ok = 0;
+panels().forEach(function(p){
+  p.widgets().forEach(function(w){
+    if (w.type === "fyi.hotsocket.xplasma.start" && w.geometry && w.geometry.width > 0 && w.geometry.height > 0) ok = 1;
+  });
+});
+print(ok);' 2>/dev/null || echo "0")
+    if [ "${ready:-0}" = "1" ]; then
+        break
+    fi
+    sleep 1
+done
+
+# Set XP desktop icon sizing & Quick Launch pins (right of Start button, using panel coordinates)
 "$QDBUS" org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript '
 desktops().forEach(function(d){
   d.currentConfigGroup=["General"];
@@ -88,19 +104,27 @@ var quickUrls = [
   "file:///usr/share/applications/internet-explorer.desktop"
 ];
 panels().forEach(function(p){
+  var widgets = p.widgets();
+  var start = widgets.filter(function(w){ return w.type === "fyi.hotsocket.xplasma.start"; })[0];
+  if (!start) return;
+  var oldQuick = widgets.filter(function(w){ return w.type === "org.kde.plasma.quicklaunch"; });
+  var g = start.geometry;
   var quick = null;
-  p.widgets().forEach(function(w){
-    if (w.type === "org.kde.plasma.quicklaunch" && !quick) quick = w;
-  });
-  if (!quick) quick = p.addWidget("org.kde.plasma.quicklaunch");
+  if (g && g.width > 0 && g.height > 0) {
+    quick = p.addWidget("org.kde.plasma.quicklaunch", g.x + g.width - 1, g.y + g.height / 2, 1, g.height);
+  }
+  if (!quick || quick.type !== "org.kde.plasma.quicklaunch") {
+    quick = p.addWidget("org.kde.plasma.quicklaunch");
+  }
   quick.currentConfigGroup = ["General"];
   quick.writeConfig("launcherUrls", quickUrls);
   quick.writeConfig("maxSectionCount", 1);
   quick.writeConfig("showLauncherNames", false);
   quick.writeConfig("enablePopup", false);
   quick.reloadConfig();
-  var start = p.widgets().filter(function(w){ return w.type === "fyi.hotsocket.xplasma.start"; })[0];
-  if (start) quick.index = start.index + 1;
+  oldQuick.forEach(function(w){
+    if (w.id !== quick.id) w.remove();
+  });
 });' || true
 
 # Enable user-level session & cursor sync units if systemd user session is active

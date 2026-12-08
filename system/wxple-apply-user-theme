@@ -167,7 +167,7 @@ def apply_for_user(username: str) -> None:
     write_ini_kv(home / ".config/kscreenlockerrc", "Daemon", {"Autolock": "false", "LockOnResume": "false"})
     luna_msstyles = xplasma_dir / "assets/themes/Luna/luna.msstyles"
     if luna_msstyles.is_file():
-        write_ini_kv(home / ".config/xplasmarc", "Theme", {"Path": str(luna_msstyles), "Variant": "NormalColor", "Source": str(luna_msstyles)})
+        write_ini_kv(home / ".config/xplasmarc", "Theme", {"Path": str(luna_msstyles), "Variant": "NORMALBLUE_INI", "Source": str(luna_msstyles)})
         write_ini_kv(home / ".config/xplasmarc", "Text", {"Kerning": "false"})
         write_ini_kv(home / ".config/kdeglobals", "KDE", {
             "widgetStyle": "XPlasma",

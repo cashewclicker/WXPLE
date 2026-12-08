@@ -387,12 +387,22 @@ ln -sf ../usr/lib/os-release "$ROOTFS/etc/os-release"
 echo 'WXPLE - Windows XP Linux Edition 1.0 \n \l' > "$ROOTFS/etc/issue"
 echo 'WXPLE - Windows XP Linux Edition 1.0' > "$ROOTFS/etc/issue.net"
 
-# Plymouth xp-boot theme (artwork from XPlasma Plus + centered multi-display script)
-mkdir -p "$ROOTFS/usr/share/plymouth/themes/xp-boot" "$ROOTFS/etc/plymouth"
+# Plymouth xp-boot theme (boot + shutdown artwork from XPlasma Plus + centered multi-display script)
+mkdir -p "$ROOTFS/usr/share/plymouth/themes/xp-boot" "$ROOTFS/etc/plymouth" "$ROOTFS/usr/share/fonts/truetype/wxple-xp"
 cp -f "$XPLASMA_RELEASE/payload/templates/boot/boot.png" "$ROOTFS/usr/share/plymouth/themes/xp-boot/boot.png"
 cp -f "$XPLASMA_RELEASE/payload/templates/boot/segment.png" "$ROOTFS/usr/share/plymouth/themes/xp-boot/segment.png"
+cp -f "$XPLASMA_RELEASE/payload/templates/sddm/assets/20140.png" "$ROOTFS/usr/share/plymouth/themes/xp-boot/shutdown-bar.png"
+cp -f "$XPLASMA_RELEASE/payload/templates/sddm/assets/125.png" "$ROOTFS/usr/share/plymouth/themes/xp-boot/shutdown-top-line.png"
+cp -f "$XPLASMA_RELEASE/payload/templates/sddm/assets/126.png" "$ROOTFS/usr/share/plymouth/themes/xp-boot/shutdown-bottom-line.png"
+cp -f "$XPLASMA_RELEASE/payload/templates/sddm/assets/100.png" "$ROOTFS/usr/share/plymouth/themes/xp-boot/shutdown-glow.png"
+cp -f "$XPLASMA_RELEASE/payload/templates/sddm/assets/123.png" "$ROOTFS/usr/share/plymouth/themes/xp-boot/shutdown-logo.png"
+cp -f "$XPLASMA_RELEASE/payload/templates/sddm/assets/tahoma.ttf" "$ROOTFS/usr/share/fonts/truetype/wxple-xp/tahoma.ttf"
+cp -f "$XPLASMA_RELEASE/payload/templates/sddm/assets/tahomabd.ttf" "$ROOTFS/usr/share/fonts/truetype/wxple-xp/tahomabd.ttf"
+cp -f "$XPLASMA_RELEASE/payload/templates/sddm/assets/arial.ttf" "$ROOTFS/usr/share/fonts/truetype/wxple-xp/arial.ttf"
+cp -f "$XPLASMA_RELEASE/payload/templates/sddm/assets/arialbi.ttf" "$ROOTFS/usr/share/fonts/truetype/wxple-xp/arialbi.ttf"
 cp -f "$WORK_DIR/plymouth/xp-boot/xp-boot.plymouth" "$ROOTFS/usr/share/plymouth/themes/xp-boot/xp-boot.plymouth"
 cp -f "$WORK_DIR/plymouth/xp-boot/xp-boot.script" "$ROOTFS/usr/share/plymouth/themes/xp-boot/xp-boot.script"
+chroot "$ROOTFS" fc-cache -f || true
 
 cat > "$ROOTFS/etc/plymouth/plymouthd.conf" <<'EOF'
 [Daemon]
@@ -542,6 +552,8 @@ CHROOT_IE
 mkdir -p "$ROOTFS/opt/wxple/oobe"
 cp -f "$WORK_DIR/oobe/xp-logo.png" "$ROOTFS/opt/wxple/oobe/xp-logo.png"
 cp -f "$WORK_DIR/oobe/oobe-music.mp3" "$ROOTFS/opt/wxple/oobe/oobe-music.mp3"
+cp -f "$XPLASMA_RELEASE/payload/firefox/chrome/ie6-icons/back.png" "$ROOTFS/opt/wxple/oobe/back.png"
+cp -f "$XPLASMA_RELEASE/payload/firefox/chrome/ie6-icons/forward.png" "$ROOTFS/opt/wxple/oobe/forward.png"
 cp -f "$WORK_DIR/installer-tui/wxple-setup.py" "$ROOTFS/usr/local/bin/wxple-setup.py"
 cp -f "$WORK_DIR/oobe/wxple-oobe.py" "$ROOTFS/usr/local/bin/wxple-oobe.py"
 cp -f "$WORK_DIR/oobe/wxple-oobe-launch.sh" "$ROOTFS/usr/local/bin/wxple-oobe-launch.sh"

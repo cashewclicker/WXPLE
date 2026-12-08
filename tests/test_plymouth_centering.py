@@ -212,6 +212,79 @@ assert(d0.ox === 760 && d0.oy === 0, "expected centered ox=760, oy=0, got " + d0
 """
         self.run_js_harness(harness)
 
+    def test_shutdown_and_reboot_screen(self):
+        for mode in ("shutdown", "reboot"):
+            harness = r"""
+function assert(ok, msg) { if (!ok) throw new Error(msg || "assertion failed"); }
+Math.Int = Math.floor;
+const NULL = null;
+const sprites = [];
+let bgTop = null, bgBot = null;
+const Window = {
+  SetBackgroundTopColor(r, g, b) { bgTop = [r, g, b]; },
+  SetBackgroundBottomColor(r, g, b) { bgBot = [r, g, b]; },
+  GetX(i) { return i === undefined ? 0 : null; },
+  GetY(i) { return i === undefined ? 0 : null; },
+  GetWidth(i) { return i === undefined ? 1280 : null; },
+  GetHeight(i) { return i === undefined ? 800 : null; }
+};
+function image(iw, ih) {
+  return {
+    w: iw, h: ih,
+    Scale(nw, nh) { return image(Math.floor(nw), Math.floor(nh)); },
+    Crop(cx, cy, cw, ch) {
+      assert(cx >= 0 && cy >= 0 && cx + cw <= this.w && cy + ch <= this.h, "invalid crop");
+      return image(cw, ch);
+    },
+    GetWidth() { return this.w; },
+    GetHeight() { return this.h; }
+  };
+}
+const sizes = {
+  "shutdown-bar.png": [313, 198],
+  "shutdown-top-line.png": [800, 2],
+  "shutdown-bottom-line.png": [800, 3],
+  "shutdown-glow.png": [219, 207],
+  "shutdown-logo.png": [137, 86]
+};
+const Image = name => {
+  const s = sizes[name];
+  assert(s, "unexpected image in shutdown mode: " + name);
+  return image(s[0], s[1]);
+};
+let shownText = "";
+Image.Text = (t) => { shownText = t; return image(Math.max(10, t.length * 8), 18); };
+const Sprite = function(img) {
+  const s = {
+    image: img || null, x: 0, y: 0, z: 0, opacity: 1,
+    SetImage(im) { this.image = im; },
+    SetX(v) { this.x = v; },
+    SetY(v) { this.y = v; },
+    SetZ(v) { this.z = v; },
+    SetPosition(x, y, z) { this.x = x; this.y = y; this.z = z; },
+    SetOpacity(v) { this.opacity = v; }
+  };
+  sprites.push(s);
+  return s;
+};
+const Plymouth = {
+  GetMode() { return "__MODE__"; },
+  SetRefreshFunction(f) { this.refresh = f; },
+  SetDisplayPasswordFunction() {},
+  SetDisplayQuestionFunction() {},
+  SetDisplayNormalFunction() {},
+  SetMessageFunction() {}
+};
+const fn = new Function("Window", "Image", "Sprite", "Plymouth", "Math", "NULL",
+  __SCRIPT__ + "\nreturn {is_shutdown: is_shutdown, count: display_count};");
+const out = fn(Window, Image, Sprite, Plymouth, Math, NULL);
+assert(out.is_shutdown === true && out.count === 1, "shutdown screen not built");
+assert(shownText === "Windows is shutting down...", "expected XP shutdown text, got: " + shownText);
+assert(bgTop[2] > 0.8 && bgBot[2] > 0.8, "expected XP blue background");
+Plymouth.refresh();
+""".replace("__MODE__", mode)
+            self.run_js_harness(harness)
+
 
 if __name__ == "__main__":
     unittest.main()

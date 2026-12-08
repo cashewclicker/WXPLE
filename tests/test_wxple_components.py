@@ -57,8 +57,12 @@ class WxpleComponentTests(unittest.TestCase):
         apply_user = (ROOT / "system/wxple-apply-user-theme").read_text()
         self.assertIn("internet-explorer.desktop", apply_user)
         self.assertIn("widgetStyle", apply_user)
+        self.assertIn("NORMALBLUE_INI", apply_user)
         self.assertIn("local.xp.session.desktop", apply_user)
         self.assertIn("LookAndFeelPackage", apply_user)
+
+        first_login = (ROOT / "system/wxple-first-login").read_text()
+        self.assertIn('p.addWidget("org.kde.plasma.quicklaunch", g.x + g.width - 1', first_login)
 
         build_sh = (ROOT / "scripts/build-wxple-iso.sh").read_text()
         self.assertIn("resolute", build_sh)
@@ -105,6 +109,9 @@ class WxpleComponentTests(unittest.TestCase):
             "gamemode",
             "mangohud",
             "flatpak",
+            "shutdown-logo.png",
+            "back.png",
+            "forward.png",
             "tpm2-tools",
             "lockdown=integrity",
             "module.sig_enforce=1",
@@ -128,6 +135,8 @@ class WxpleComponentTests(unittest.TestCase):
         self.assertIn("Windows XP Linux Edition", oobe_py)
         self.assertIn("OobeMusicPlayer", oobe_py)
         self.assertIn("xp-logo.png", oobe_py)
+        self.assertIn("back.png", oobe_py)
+        self.assertIn("forward.png", oobe_py)
         self.assertIn("XPlasma", oobe_py)
         oobe_sh = (ROOT / "oobe/wxple-oobe-launch.sh").read_text()
         self.assertIn('QT_STYLE_OVERRIDE="xplasma"', oobe_sh)

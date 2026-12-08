@@ -12,8 +12,8 @@ import sys
 from pathlib import Path
 
 try:
-    from PyQt6.QtCore import Qt, QThread, pyqtSignal
-    from PyQt6.QtGui import QFont, QIcon, QPixmap
+    from PyQt6.QtCore import QSize, Qt, QThread, pyqtSignal
+    from PyQt6.QtGui import QColor, QFont, QIcon, QPalette, QPixmap
     from PyQt6.QtWidgets import (
         QApplication,
         QCheckBox,
@@ -35,8 +35,8 @@ try:
         QWidget,
     )
 except ImportError:
-    from PySide6.QtCore import Qt, QThread, Signal as pyqtSignal
-    from PySide6.QtGui import QFont, QIcon, QPixmap
+    from PySide6.QtCore import QSize, Qt, QThread, Signal as pyqtSignal
+    from PySide6.QtGui import QColor, QFont, QIcon, QPalette, QPixmap
     from PySide6.QtWidgets import (
         QApplication,
         QCheckBox,
@@ -81,33 +81,70 @@ def run_quiet(cmd: list[str], input_text: str | None = None) -> subprocess.Compl
     )
 
 
-def make_orb_widget(label_text: str, arrow: str) -> tuple[QPushButton, QLabel]:
-    """Create a classic XP OOBE green circular arrow button paired with a text label."""
-    orb = QPushButton(arrow)
-    orb.setFixedSize(34, 34)
+XPLASMA_ICON_DIR = Path("/opt/wxple/xplasma-plus/payload/firefox/chrome/ie6-icons")
+
+
+def nav_icon_path(name: str) -> Path:
+    """Resolve OOBE navigation icon purely from XPlasma Plus assets."""
+    for cand in (OOBE_ASSET_DIR / name, XPLASMA_ICON_DIR / name):
+        if cand.is_file():
+            return cand
+    return Path(__file__).resolve().parent / name
+
+
+def make_orb_widget(label_text: str, arrow: str, icon_name: str) -> tuple[QPushButton, QLabel]:
+    """Create an XP OOBE navigation button using XPlasma Plus Back/Forward icons."""
+    orb = QPushButton()
+    orb.setFixedSize(38, 38)
     orb.setCursor(Qt.CursorShape.PointingHandCursor)
-    orb.setStyleSheet(
-        """
-        QPushButton {
-            background: qradialgradient(cx:0.35, cy:0.3, radius:0.7, fx:0.35, fy:0.3,
-                stop:0 #9ce87c, stop:0.55 #42aa2c, stop:1 #1e6e11);
-            color: #ffffff;
-            border: 2px solid #d7f5cb;
-            border-radius: 17px;
-            font-size: 16px;
-            font-weight: bold;
-            padding: 0px;
-        }
-        QPushButton:hover {
-            border: 2px solid #ffe478;
-        }
-        QPushButton:disabled {
-            background: #3d5b9e;
-            color: #8aa2d8;
-            border: 2px solid #6b88c9;
-        }
-        """
-    )
+    icon_file = nav_icon_path(icon_name)
+    if icon_file.is_file():
+        pix = QPixmap(str(icon_file)).scaled(
+            34,
+            34,
+            Qt.AspectRatioMode.KeepAspectRatio,
+            Qt.TransformationMode.SmoothTransformation,
+        )
+        orb.setIcon(QIcon(pix))
+        orb.setIconSize(QSize(34, 34))
+        orb.setFlat(True)
+        orb.setStyleSheet(
+            """
+            QPushButton {
+                background: transparent;
+                border: none;
+                border-radius: 19px;
+                padding: 0px;
+            }
+            QPushButton:hover {
+                background: rgba(255, 228, 120, 55);
+            }
+            """
+        )
+    else:
+        orb.setText(arrow)
+        orb.setStyleSheet(
+            """
+            QPushButton {
+                background: qradialgradient(cx:0.35, cy:0.3, radius:0.7, fx:0.35, fy:0.3,
+                    stop:0 #9ce87c, stop:0.55 #42aa2c, stop:1 #1e6e11);
+                color: #ffffff;
+                border: 2px solid #d7f5cb;
+                border-radius: 17px;
+                font-size: 16px;
+                font-weight: bold;
+                padding: 0px;
+            }
+            QPushButton:hover {
+                border: 2px solid #ffe478;
+            }
+            QPushButton:disabled {
+                background: #3d5b9e;
+                color: #8aa2d8;
+                border: 2px solid #6b88c9;
+            }
+            """
+        )
     lbl = QLabel(label_text)
     lbl.setStyleSheet("color: #ffffff; font-size: 14px; font-weight: bold;")
     return orb, lbl
@@ -285,7 +322,7 @@ class WinXpOobe(QWidget):
                 font-size: 13px;
                 color: #eef4ff;
             }
-            QLabel#FieldLabel, QCheckBox#XpCheck {
+            QLabel#FieldLabel {
                 color: #ffffff;
                 font-size: 13px;
             }
@@ -351,7 +388,7 @@ class WinXpOobe(QWidget):
         bot_l = QHBoxLayout(bottom_bar)
         bot_l.setContentsMargins(34, 12, 34, 12)
 
-        self.btn_back, self.lbl_back = make_orb_widget("Back", "\u2190")
+        self.btn_back, self.lbl_back = make_orb_widget("Back", "\u2190", "back.png")
         self.btn_back.clicked.connect(self._go_back)
         bot_l.addWidget(self.btn_back)
         bot_l.addSpacing(8)
@@ -371,7 +408,7 @@ class WinXpOobe(QWidget):
         bot_l.addWidget(self.btn_skip)
         bot_l.addSpacing(18)
 
-        self.btn_next, self.lbl_next = make_orb_widget("Next", "\u2192")
+        self.btn_next, self.lbl_next = make_orb_widget("Next", "\u2192", "forward.png")
         self.btn_next.clicked.connect(self._go_next)
         bot_l.addWidget(self.lbl_next)
         bot_l.addSpacing(8)
@@ -550,6 +587,11 @@ class WinXpOobe(QWidget):
         self.is_admin = QCheckBox("Computer administrator (sudo access)")
         self.is_admin.setObjectName("XpCheck")
         self.is_admin.setChecked(True)
+        # Keep checkbox unstyled by QSS so XPlasma's luna.msstyles renders the XP checkmark natively,
+        # while setting WindowText white via QPalette for readability on the blue OOBE body.
+        pal = self.is_admin.palette()
+        pal.setColor(QPalette.ColorRole.WindowText, QColor("#ffffff"))
+        self.is_admin.setPalette(pal)
         grid.addWidget(self.is_admin, 4, 1)
 
         body_row.addLayout(grid)
